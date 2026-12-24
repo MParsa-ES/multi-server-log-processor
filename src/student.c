@@ -140,8 +140,14 @@ int queue_pop(Queue *q,Record *r){
 }
 void queue_close(Queue *q){
 /* STUDENT_BEGIN queue_close */
-    /* TODO: implement queue_close. See lab.h and README.md. */
-    (void)q;
+    if (q == NULL || q->capacity == 0)
+        return;
+
+    pthread_mutex_lock(&q->lock);
+    q->closed = 1;
+    pthread_cond_broadcast(&q->not_empty);
+    pthread_cond_broadcast(&q->not_full);
+    pthread_mutex_unlock(&q->lock);
 /* STUDENT_END queue_close */
 }
 void queue_destroy(Queue *q){
