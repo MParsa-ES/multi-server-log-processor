@@ -237,26 +237,110 @@ void *worker(void *p){
 }
 int children_spawn(Children *c,int n,int port,int records,unsigned delay,unsigned seed){
 /* STUDENT_BEGIN children_spawn */
-    /* TODO: implement children_spawn. See lab.h and README.md. */
-    (void)c; (void)n; (void)port; (void)records; (void)delay; (void)seed; return -1;
+    if (c == NULL)
+        return -1;
+
+    memset(c, 0, sizeof(*c));
+    if (n < 1 || n > MAX_SERVERS || port <= 0 || port > 65535 || records < 0) {
+        c->failed = 1;
+        return -1;
+    }
+
+    c->n = n;
+
+    char port_s[16], id_s[16], rec_s[16], delay_s[16], seed_s[16];
+    snprintf(port_s, sizeof(port_s), "%d", port);
+    snprintf(rec_s, sizeof(rec_s), "%d", records);
+    snprintf(delay_s, sizeof(delay_s), "%u", delay);
+    snprintf(seed_s, sizeof(seed_s), "%u", seed);
+
+    for (int i = 0; i < n; i++) {
+        snprintf(id_s, sizeof(id_s), "%d", i + 1);
+
+        pid_t pid = fork();
+        if (pid < 0) {
+            c->failed = 1;
+            return -1;
+        }
+
+        if (pid == 0) {
+            sigset_t mask;
+            sigemptyset(&mask);
+            sigaddset(&mask, SIGINT);
+            sigaddset(&mask, SIGTERM);
+            sigprocmask(SIG_UNBLOCK, &mask, NULL);
+
+            char *argv[] = {"./bin/loggen", port_s, id_s, rec_s, delay_s, seed_s, NULL};
+            execv("./bin/loggen", argv);
+            _exit(127);
+        }
+
+        c->pid[i] = pid;
+    }
+
+    return 0;
 /* STUDENT_END children_spawn */
 }
 void children_poll(Children *c){
 /* STUDENT_BEGIN children_poll */
-    /* TODO: implement children_poll. See lab.h and README.md. */
-    (void)c;
+    if (c == NULL)
+        return;
+
+    for (int i = 0; i < c->n; i++) {
+        if (c->pid[i] <= 0)
+            continue;
+
+        int status = 0;
+        pid_t rc;
+        do {
+            rc = waitpid(c->pid[i], &status, WNOHANG);
+        } while (rc < 0 && errno == EINTR);
+
+        if (rc == 0)
+            continue;
+
+        if (rc < 0) {
+            c->failed = 1;
+            c->pid[i] = 0;
+            continue;
+        }
+
+        c->pid[i] = 0;
+        if (!WIFEXITED(status) || WEXITSTATUS(status) != 0)
+            c->failed = 1;
+    }
 /* STUDENT_END children_poll */
 }
 void children_stop(Children *c){
 /* STUDENT_BEGIN children_stop */
-    /* TODO: implement children_stop. See lab.h and README.md. */
-    (void)c;
+    if (c == NULL)
+        return;
+
+    for (int i = 0; i < c->n; i++) {
+        if (c->pid[i] > 0)
+            kill(c->pid[i], SIGTERM);
+    }
 /* STUDENT_END children_stop */
 }
 void children_join(Children *c){
 /* STUDENT_BEGIN children_join */
-    /* TODO: implement children_join. See lab.h and README.md. */
-    (void)c;
+    if (c == NULL)
+        return;
+
+    for (int i = 0; i < c->n; i++) {
+        if (c->pid[i] <= 0)
+            continue;
+
+        int status = 0;
+        pid_t rc;
+        do {
+            rc = waitpid(c->pid[i], &status, 0);
+        } while (rc < 0 && errno == EINTR);
+
+        c->pid[i] = 0;
+        if (rc < 0 || !WIFEXITED(status) || WEXITSTATUS(status) != 0)
+            c->failed = 1;
+    }
 /* STUDENT_END children_join */
 }
 /* Provided callback adapter; queue_push copies the temporary input record. */
