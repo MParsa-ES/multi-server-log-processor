@@ -220,8 +220,19 @@ int audit_finish(Audit *a) {
 }
 void *worker(void *p){
 /* STUDENT_BEGIN worker */
-    /* TODO: implement worker. See lab.h and README.md. */
-    (void)p; return NULL;
+    WorkerArgs *args = p;
+    if (args == NULL || args->queue == NULL)
+        return NULL;
+
+    Record r;
+    while (queue_pop(args->queue, &r)) {
+        if (args->engine != NULL)
+            engine_process(args->engine, &r);
+        if (args->delay_us > 0)
+            sleep_us(args->delay_us);
+    }
+
+    return NULL;
 /* STUDENT_END worker */
 }
 int children_spawn(Children *c,int n,int port,int records,unsigned delay,unsigned seed){
