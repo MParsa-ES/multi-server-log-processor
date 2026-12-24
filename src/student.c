@@ -66,15 +66,76 @@ int queue_push(Queue *q,const Record *r){
 /* STUDENT_BEGIN queue_push */
     if (q == NULL || r == NULL || q->capacity == 0)
         return 0;
-    // pthread_mutex_lock(&q->lock);
 
-    (void)q; (void)r; return 0;
+    pthread_mutex_lock(&q->lock);
+
+    while (q->count == q->capacity && !q->closed)
+        pthread_cond_wait(&q->not_full, &q->lock);
+
+    if (q->closed) {
+        pthread_mutex_unlock(&q->lock);
+        return 0;
+    }
+
+    int lane = 0;
+    if (strcmp(r->severity, "ERROR") == 0 || strcmp(r->severity, "WARN") == 0)
+        lane = 1;
+
+    size_t tail = (q->head[lane] + q->lane_count[lane]) % q->capacity;
+    q->items[lane][tail] = *r;
+    q->lane_count[lane]++;
+    q->count++;
+    q->accepted++;
+
+    if (q->count > q->peak)
+        q->peak = q->count;
+
+    pthread_cond_signal(&q->not_empty);
+    pthread_mutex_unlock(&q->lock);
+    return 1;
+
 /* STUDENT_END queue_push */
 }
 int queue_pop(Queue *q,Record *r){
 /* STUDENT_BEGIN queue_pop */
-    /* TODO: implement queue_pop. See lab.h and README.md. */
-    (void)q; (void)r; return 0;
+    if (q == NULL || r == NULL || q->capacity == 0)
+        return 0;
+
+    pthread_mutex_lock(&q->lock);
+
+    while (q->count == 0 && !q->closed)
+        pthread_cond_wait(&q->not_empty, &q->lock);
+
+    if (q->count == 0) {
+        pthread_mutex_unlock(&q->lock);
+        return 0;
+    }
+
+    int lane;
+    if (q->lane_count[1] > 0 && q->lane_count[0] > 0) {
+        if (q->high_streak < HIGH_BURST) {
+            lane = 1;
+            q->high_streak++;
+        } else {
+            lane = 0;
+            q->high_streak = 0;
+        }
+    } else if (q->lane_count[1] > 0) {
+        lane = 1;
+        q->high_streak = 0;
+    } else {
+        lane = 0;
+        q->high_streak = 0;
+    }
+
+    *r = q->items[lane][q->head[lane]];
+    q->head[lane] = (q->head[lane] + 1) % q->capacity;
+    q->lane_count[lane]--;
+    q->count--;
+
+    pthread_cond_signal(&q->not_full);
+    pthread_mutex_unlock(&q->lock);
+    return 1;
 /* STUDENT_END queue_pop */
 }
 void queue_close(Queue *q){
