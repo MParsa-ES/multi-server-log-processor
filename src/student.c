@@ -15,13 +15,59 @@
 /* Implement all marked TODO regions. Provided functions and signatures are fixed. */
 int queue_init(Queue *q,size_t capacity){
 /* STUDENT_BEGIN queue_init */
-    /* TODO: implement queue_init. See lab.h and README.md. */
-    (void)q; (void)capacity; return -1;
+    if (q == NULL || capacity == 0)
+        return -1;
+
+    memset(q, 0, sizeof(*q));
+
+    q->items[0] = calloc(capacity, sizeof(Record));
+    if (q->items[0] == NULL)
+        return -1;
+
+    q->items[1] = calloc(capacity, sizeof(Record));
+    if (q->items[1] == NULL) {
+        free(q->items[0]);
+        q->items[0] = NULL;
+        return -1;
+    }
+
+    if (pthread_mutex_init(&q->lock, NULL) != 0) {
+        free(q->items[1]);
+        free(q->items[0]);
+        q->items[0] = NULL;
+        q->items[1] = NULL;
+        return -1;
+    }
+
+    if (pthread_cond_init(&q->not_empty, NULL) != 0) {
+        pthread_mutex_destroy(&q->lock);
+        free(q->items[1]);
+        free(q->items[0]);
+        q->items[0] = NULL;
+        q->items[1] = NULL;
+        return -1;
+    }
+
+    if (pthread_cond_init(&q->not_full, NULL) != 0) {
+        pthread_cond_destroy(&q->not_empty);
+        pthread_mutex_destroy(&q->lock);
+        free(q->items[1]);
+        free(q->items[0]);
+        q->items[0] = NULL;
+        q->items[1] = NULL;
+        return -1;
+    }
+
+    q->capacity = capacity;
+    return 0;
 /* STUDENT_END queue_init */
 }
 int queue_push(Queue *q,const Record *r){
 /* STUDENT_BEGIN queue_push */
-    /* TODO: implement queue_push. See lab.h and README.md. */
+    if (q == NULL || r == NULL || q->capacity == 0)
+        return 0;
+    // pthread_mutex_lock(&q->lock);
+
     (void)q; (void)r; return 0;
 /* STUDENT_END queue_push */
 }
@@ -39,8 +85,18 @@ void queue_close(Queue *q){
 }
 void queue_destroy(Queue *q){
 /* STUDENT_BEGIN queue_destroy */
-    /* TODO: implement queue_destroy. See lab.h and README.md. */
-    (void)q;
+    if (q == NULL || q->capacity == 0)
+        return;
+
+    free(q->items[0]);
+    free(q->items[1]);
+    q->items[0] = NULL;
+    q->items[1] = NULL;
+
+    pthread_cond_destroy(&q->not_empty);
+    pthread_cond_destroy(&q->not_full);
+    pthread_mutex_destroy(&q->lock);
+    q->capacity = 0;
 /* STUDENT_END queue_destroy */
 }
 int engine_init(Engine *e,Clock clock,void *arg){
